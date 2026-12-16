@@ -45,6 +45,13 @@ dump_db() {
   mv "$file.part" "$file"
 }
 
+archive_uploads() {
+  local file="$1"
+  compose exec -T backend tar -czf - -C /var/www/html/storage/app public > "$file.part" \
+    || { rm -f "$file.part"; fail "Falha ao gerar o tar dos uploads. O dump do banco foi salvo; nada foi enviado nem apagado."; }
+  mv "$file.part" "$file"
+}
+
 MODE="${1:-daily}"
 case "$MODE" in
   daily|predeploy) ;;
@@ -77,7 +84,7 @@ fi
 
 STAMP="$(date +%Y-%m-%d_%H%M)"
 dump_db "backups/db_daily_$STAMP.sql.gz"
-compose exec -T backend tar -czf - -C /var/www/html/storage/app public > "backups/uploads_$STAMP.tar.gz"
+archive_uploads "backups/uploads_$STAMP.tar.gz"
 
 prune 14 backups/db_daily_*.sql.gz backups/db_[0-9]*.sql.gz
 prune 14 backups/uploads_*.tar.gz
