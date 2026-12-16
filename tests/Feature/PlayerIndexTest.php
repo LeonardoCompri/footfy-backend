@@ -114,6 +114,31 @@ class PlayerIndexTest extends TestCase
         $this->assertSame(['Gabriel Barbosa'], $this->names($response->json('data')));
     }
 
+    #[DataProvider('likeWildcardProvider')]
+    public function test_search_treats_like_wildcards_as_literal_characters(string $term, array $expected): void
+    {
+        $team = $this->teamInLeague();
+        Player::factory()->create(['team_id' => $team->id, 'name' => 'Raiz 100%', 'document' => '12345678901']);
+        Player::factory()->create(['team_id' => $team->id, 'name' => 'Joao_Silva', 'document' => '98765432100']);
+        Player::factory()->create(['team_id' => $team->id, 'name' => 'Pedro Silva', 'document' => '11122233344']);
+        $this->actingAsRole('master');
+
+        $response = $this->getJson('/api/players?page=1&search='.urlencode($term));
+
+        $response->assertOk()->assertJsonPath('meta.total', count($expected));
+        $this->assertSame($expected, $this->names($response->json('data')));
+    }
+
+    public static function likeWildcardProvider(): array
+    {
+        return [
+            'porcentagem' => ['%', ['Raiz 100%']],
+            'sublinhado' => ['_', ['Joao_Silva']],
+            'busca normal' => ['silva', ['Joao_Silva', 'Pedro Silva']],
+            'CPF formatado' => ['111.222', ['Pedro Silva']],
+        ];
+    }
+
     #[DataProvider('documentSearchProvider')]
     public function test_search_by_document_follows_the_users_list_rule(string $term): void
     {
