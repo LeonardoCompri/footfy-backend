@@ -11,8 +11,16 @@ trait BuildsListings
     protected function searchByName(Builder $query, array $filters): Builder
     {
         return $query->when(filled($filters['search'] ?? null), function (Builder $q) use ($filters) {
-            $q->where($q->qualifyColumn('name'), 'like', '%'.$filters['search'].'%');
+            $this->whereContains($q, $q->qualifyColumn('name'), $filters['search']);
         });
+    }
+
+    protected function whereContains(Builder $query, string $column, string $term, string $boolean = 'and'): Builder
+    {
+        $column = $query->getQuery()->getGrammar()->wrap($column);
+        $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $term).'%';
+
+        return $query->whereRaw("{$column} like ? escape '!'", [$pattern], $boolean);
     }
 
     protected function sortListing(

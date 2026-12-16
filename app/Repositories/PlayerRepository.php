@@ -26,10 +26,10 @@ class PlayerRepository
 
         $query->when(filled($filters['search'] ?? null), function (Builder $q) use ($filters) {
             $q->where(function (Builder $sub) use ($filters) {
-                $sub->where('name', 'like', '%'.$filters['search'].'%');
+                $this->whereContains($sub, 'name', $filters['search']);
 
                 if (filled($filters['document_search'] ?? null)) {
-                    $sub->orWhere('document', 'like', '%'.$filters['document_search'].'%');
+                    $this->whereContains($sub, 'document', $filters['document_search'], 'or');
                 }
             });
         });
