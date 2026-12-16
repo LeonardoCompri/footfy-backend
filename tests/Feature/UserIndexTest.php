@@ -186,6 +186,30 @@ class UserIndexTest extends TestCase
         ];
     }
 
+    #[DataProvider('likeWildcardProvider')]
+    public function test_search_treats_like_wildcards_as_literal_characters(string $term, array $expected): void
+    {
+        Sanctum::actingAs($this->userWithRoles(['master'], ['name' => 'Zz Master', 'email' => 'master@footfy.com']));
+        User::factory()->create(['name' => 'Carlos Souza', 'email' => 'carlos_souza@clube.com', 'document' => '12345678901']);
+        User::factory()->create(['name' => 'Bia 50%', 'email' => 'bia@footfy.com', 'document' => '98765432100']);
+        User::factory()->create(['name' => 'Joana Lima', 'email' => 'joana@footfy.com', 'document' => '11122233344']);
+
+        $response = $this->getJson('/api/users?page=1&search='.urlencode($term));
+
+        $response->assertOk()->assertJsonPath('meta.total', count($expected));
+        $this->assertSame($expected, array_column($response->json('data'), 'name'));
+    }
+
+    public static function likeWildcardProvider(): array
+    {
+        return [
+            'porcentagem no nome' => ['%', ['Bia 50%']],
+            'sublinhado no e-mail' => ['_', ['Carlos Souza']],
+            'busca normal' => ['footfy.com', ['Zz Master', 'Bia 50%', 'Joana Lima']],
+            'CPF formatado' => ['987.654', ['Bia 50%']],
+        ];
+    }
+
     public function test_search_also_works_without_page(): void
     {
         $this->actingAsMaster();

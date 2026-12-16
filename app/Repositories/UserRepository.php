@@ -53,11 +53,11 @@ class UserRepository
 
         $query->when(filled($filters['search'] ?? null), function (Builder $q) use ($filters) {
             $q->where(function (Builder $sub) use ($filters) {
-                $sub->where('users.name', 'like', '%'.$filters['search'].'%')
-                    ->orWhere('users.email', 'like', '%'.$filters['search'].'%');
+                $this->whereContains($sub, 'users.name', $filters['search']);
+                $this->whereContains($sub, 'users.email', $filters['search'], 'or');
 
                 if (filled($filters['document_search'] ?? null)) {
-                    $sub->orWhere('users.document', 'like', '%'.$filters['document_search'].'%');
+                    $this->whereContains($sub, 'users.document', $filters['document_search'], 'or');
                 }
             });
         });

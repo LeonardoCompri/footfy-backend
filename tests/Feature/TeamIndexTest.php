@@ -137,6 +137,31 @@ class TeamIndexTest extends TestCase
             ->assertJsonPath('meta.total', 2);
     }
 
+    #[DataProvider('likeWildcardProvider')]
+    public function test_search_treats_like_wildcards_as_literal_characters(string $term, array $expected): void
+    {
+        $league = League::factory()->create();
+        $this->teamsInLeague($league, ['100% Futebol', 'Time_B', 'Time\\Barra', 'Clube!', 'Santos']);
+        $this->actingAsRole('master');
+
+        $response = $this->getJson('/api/teams?page=1&search='.urlencode($term));
+
+        $response->assertOk()->assertJsonPath('meta.total', count($expected));
+        $this->assertSame($expected, array_column($response->json('data'), 'name'));
+    }
+
+    public static function likeWildcardProvider(): array
+    {
+        return [
+            'porcentagem' => ['%', ['100% Futebol']],
+            'sublinhado' => ['_', ['Time_B']],
+            'barra invertida' => ['\\', ['Time\\Barra']],
+            'caractere de escape' => ['!', ['Clube!']],
+            'porcentagem no meio do termo' => ['0% F', ['100% Futebol']],
+            'busca normal' => ['time', ['Time_B', 'Time\\Barra']],
+        ];
+    }
+
     public function test_sort_and_order_apply_to_the_page(): void
     {
         $league = League::factory()->create();
