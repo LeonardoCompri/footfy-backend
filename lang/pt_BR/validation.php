@@ -237,6 +237,7 @@ return [
         'nickname' => 'apelido',
         'number' => 'número',
         'order' => 'direção da ordenação',
+        'organization_id' => 'organização',
         'organizer' => 'organizador',
         'page' => 'página',
         'password' => 'senha',

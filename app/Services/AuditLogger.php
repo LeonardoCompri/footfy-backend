@@ -5,7 +5,9 @@ namespace App\Services;
 use App\Models\AuditLog;
 use App\Models\Championship;
 use App\Models\League;
+use App\Models\Organization;
 use App\Repositories\AuditLogRepository;
+use App\Repositories\ChampionshipRepository;
 use App\Repositories\LeagueRepository;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +18,7 @@ class AuditLogger
     public function __construct(
         private readonly AuditLogRepository $repository,
         private readonly LeagueRepository $leagueRepository,
+        private readonly ChampionshipRepository $championshipRepository,
     ) {}
 
     public function record(
@@ -48,17 +51,29 @@ class AuditLogger
         $league ??= $subject instanceof League ? $subject : null;
 
         if ($league !== null) {
-            return ['championship_id' => $league->championship_id, 'league_id' => $league->getKey()];
+            return [
+                'organization_id' => $league->championship_id !== null
+                    ? $this->championshipRepository->organizationIdOf($league->championship_id)
+                    : null,
+                'championship_id' => $league->championship_id,
+                'league_id' => $league->getKey(),
+            ];
+        }
+
+        if ($subject instanceof Organization) {
+            return ['organization_id' => $subject->getKey(), 'championship_id' => null, 'league_id' => null];
         }
 
         if ($subject instanceof Championship) {
-            return ['championship_id' => $subject->getKey(), 'league_id' => null];
+            return ['organization_id' => $subject->organization_id, 'championship_id' => $subject->getKey(), 'league_id' => null];
         }
 
         $leagueId = $subject->getAttribute('league_id');
 
         return [
-            'championship_id' => $leagueId !== null ? $this->leagueRepository->championshipIdOf($leagueId) : null,
+            ...($leagueId !== null
+                ? $this->leagueRepository->championshipContextOf($leagueId)
+                : ['organization_id' => null, 'championship_id' => null]),
             'league_id' => $leagueId,
         ];
     }

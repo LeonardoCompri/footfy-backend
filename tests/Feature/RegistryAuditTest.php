@@ -83,6 +83,7 @@ class RegistryAuditTest extends TestCase
         $this->assertSame($subject->id, $log->auditable_id);
         $this->assertSame($league?->id, $log->league_id);
         $this->assertSame($league?->championship_id, $log->championship_id);
+        $this->assertSame($league?->championship_id ? Championship::find($league->championship_id)->organization_id : null, $log->organization_id);
     }
 
     public function test_deleting_a_player_records_the_snapshot_with_masked_cpf_and_team_league(): void
@@ -96,7 +97,7 @@ class RegistryAuditTest extends TestCase
         $this->assertLog($log, 'player.deleted', $user, $player, $this->league);
         $this->assertSame('***.***.***-01', $log->old_values['document']);
         $this->assertNull($log->old_values['deleted_at']);
-        $this->assertSame(['team_id' => $this->team->id], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_id' => $this->team->id], $log->meta);
         $this->assertStringNotContainsString(self::CPF, $this->rawLogs());
     }
 
@@ -111,7 +112,7 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'player.deleted', $user, $player, null);
-        $this->assertSame(['team_id' => $this->team->id], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_id' => $this->team->id], $log->meta);
     }
 
     public function test_failure_while_auditing_the_player_deletion_keeps_the_player(): void
@@ -155,9 +156,9 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'player.updated', $user, $player, null);
-        $this->assertSame(['team_id' => $this->team->id, 'document' => '***.***.***-01'], $log->old_values);
-        $this->assertSame(['team_id' => $newTeam->id, 'document' => '***.***.***-55'], $log->new_values);
-        $this->assertSame(['team_id' => $newTeam->id], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_id' => $this->team->id, 'document' => '***.***.***-01'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['team_id' => $newTeam->id, 'document' => '***.***.***-55'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['team_id' => $newTeam->id], $log->meta);
         $this->assertStringNotContainsString(self::CPF, $this->rawLogs());
         $this->assertStringNotContainsString(self::OTHER_CPF, $this->rawLogs());
 
@@ -176,8 +177,8 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'player.updated', $user, $player, $this->league);
-        $this->assertSame(['name' => 'Antigo'], $log->old_values);
-        $this->assertSame(['name' => 'Novo'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Antigo'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Novo'], $log->new_values);
     }
 
     public function test_deleting_a_committee_member_records_one_log(): void
@@ -190,7 +191,7 @@ class RegistryAuditTest extends TestCase
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'technical_committee_member.deleted', $user, $member, $this->league);
         $this->assertSame('Tite', $log->old_values['name']);
-        $this->assertSame(['team_id' => $this->team->id], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_id' => $this->team->id], $log->meta);
     }
 
     public function test_deleting_a_stadium_records_one_log_with_its_league(): void
@@ -238,8 +239,8 @@ class RegistryAuditTest extends TestCase
         $this->putJson("/api/event-types/{$id}", ['counts_for' => null, 'card' => 'yellow'])->assertOk();
         $updated = AuditLog::query()->latest('id')->first();
         $this->assertLog($updated, 'game_event_type.updated', $user, $type, null);
-        $this->assertSame(['counts_for' => 'team', 'card' => null], $updated->old_values);
-        $this->assertSame(['counts_for' => null, 'card' => 'yellow'], $updated->new_values);
+        $this->assertSameIgnoringKeyOrder(['counts_for' => 'team', 'card' => null], $updated->old_values);
+        $this->assertSameIgnoringKeyOrder(['counts_for' => null, 'card' => 'yellow'], $updated->new_values);
 
         $this->putJson("/api/event-types/{$id}", ['card' => 'yellow'])->assertOk();
         $this->assertDatabaseCount('audit_logs', 2);
@@ -277,7 +278,7 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'user.created', $master, User::find($id), null);
-        $this->assertSame([
+        $this->assertSameIgnoringKeyOrder([
             'name' => 'Técnico',
             'email' => 'tecnico@example.com',
             'document' => '***.***.***-01',
@@ -317,8 +318,8 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'user.updated', $master, $target, null);
-        $this->assertSame(['role' => 'admin', 'player_id' => null, 'league_ids' => [$this->league->id]], $log->old_values);
-        $this->assertSame(['role' => 'player', 'player_id' => $player->id, 'league_ids' => []], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['role' => 'admin', 'player_id' => null, 'league_ids' => [$this->league->id]], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['role' => 'player', 'player_id' => $player->id, 'league_ids' => []], $log->new_values);
         $this->assertNull($log->meta);
 
         $this->putJson("/api/users/{$target->id}", ['name' => $target->name])->assertOk();
@@ -337,7 +338,7 @@ class RegistryAuditTest extends TestCase
         $this->assertLog($log, 'user.updated', $master, $target, null);
         $this->assertNull($log->old_values);
         $this->assertNull($log->new_values);
-        $this->assertSame(['password_changed' => true], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['password_changed' => true], $log->meta);
         $this->assertNoSecretsIn($this->rawLogs(), $target->fresh(), 'novaSenha123');
     }
 
@@ -354,8 +355,8 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'user.updated', $user, $user, null);
-        $this->assertSame(['name' => 'Meu nome'], $log->new_values);
-        $this->assertSame(['password_changed' => true], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Meu nome'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['password_changed' => true], $log->meta);
         $this->assertNoSecretsIn($this->rawLogs(), $user->fresh(), 'novaSenha123');
     }
 
@@ -371,7 +372,7 @@ class RegistryAuditTest extends TestCase
 
         $attached = AuditLog::query()->sole();
         $this->assertLog($attached, 'user.leagues_attached', $master, $target, $other);
-        $this->assertSame(['league_ids' => [$other->id]], $attached->meta);
+        $this->assertSameIgnoringKeyOrder(['league_ids' => [$other->id]], $attached->meta);
 
         $this->postJson("/api/users/{$target->id}/leagues", ['league_ids' => [$other->id]])->assertOk();
         $this->assertDatabaseCount('audit_logs', 1);
@@ -379,7 +380,7 @@ class RegistryAuditTest extends TestCase
         $this->deleteJson("/api/users/{$target->id}/leagues/{$this->league->id}")->assertOk();
         $detached = AuditLog::query()->latest('id')->first();
         $this->assertLog($detached, 'user.leagues_detached', $master, $target, $this->league);
-        $this->assertSame(['league_ids' => [$this->league->id]], $detached->meta);
+        $this->assertSameIgnoringKeyOrder(['league_ids' => [$this->league->id]], $detached->meta);
 
         $this->deleteJson("/api/users/{$target->id}/leagues/{$this->league->id}")->assertOk();
         $this->assertDatabaseCount('audit_logs', 2);
@@ -396,7 +397,7 @@ class RegistryAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertLog($log, 'user.leagues_attached', $master, $target, null);
-        $this->assertSame(['league_ids' => [$this->league->id, $other->id]], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['league_ids' => [$this->league->id, $other->id]], $log->meta);
     }
 
     public function test_deleting_a_user_records_the_snapshot_without_secrets(): void

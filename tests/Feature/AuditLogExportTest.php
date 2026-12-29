@@ -92,7 +92,7 @@ class AuditLogExportTest extends TestCase
             'auditable_id' => $league->id,
             'championship_id' => $championship->id,
             'league_id' => $league->id,
-            'old_values' => ['name' => 'Antiga', 'url' => 'a/b'],
+            'old_values' => ['url' => 'a/b', 'name' => 'Antiga'],
             'new_values' => ['name' => 'Série A'],
             'meta' => ['round' => 3],
             'ip' => '10.0.0.1',
@@ -110,7 +110,7 @@ class AuditLogExportTest extends TestCase
         $this->assertSame([
             self::HEADER,
             '"17/11/2026 09:30:00";"Fulano Auditor";"Liga editada";"league #'.$league->id.'";Brasileirão;"Série A";'
-                .'"{""name"":""Antiga"",""url"":""a/b""}";"{""name"":""Série A""}";"{""round"":3}";10.0.0.1;req-123',
+                .'"{""url"":""a/b"",""name"":""Antiga""}";"{""name"":""Série A""}";"{""round"":3}";10.0.0.1;req-123',
         ], $lines);
         $this->assertStringNotContainsString('FootfyTest', $response->streamedContent());
     }
@@ -169,7 +169,7 @@ class AuditLogExportTest extends TestCase
     {
         $labels = trans('audit.actions');
 
-        $this->assertCount(35, $labels);
+        $this->assertCount(37, $labels);
         $this->assertSame('Auditoria exportada', $labels['audit_logs.exported']);
         foreach ($labels as $action => $label) {
             $this->assertMatchesRegularExpression('/^[a-z_]+\.[a-z_]+$/', $action);

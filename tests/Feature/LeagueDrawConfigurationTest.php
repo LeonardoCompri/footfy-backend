@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Championship;
 use App\Models\Game;
 use App\Models\League;
+use App\Models\Organization;
 use App\Models\Team;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -483,6 +484,7 @@ class LeagueDrawConfigurationTest extends TestCase
     public function test_championship_store_validates_nested_league_configuration(): void
     {
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa',
             'leagues' => [
                 ['name' => 'Série A', 'format' => 'hybrid', 'fixture_mode' => 'draw', 'groups_count' => 2],
@@ -501,6 +503,7 @@ class LeagueDrawConfigurationTest extends TestCase
     public function test_championship_store_saves_nested_league_configuration(): void
     {
         $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa',
             'leagues' => [
                 ['name' => 'Série A', ...self::HYBRID_DRAW, 'tiebreakers' => ['points', 'wins']],
@@ -520,6 +523,7 @@ class LeagueDrawConfigurationTest extends TestCase
     public function test_championship_multipart_accepts_string_values(): void
     {
         $this->post('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa',
             'leagues' => [[
                 'name' => 'Série A',

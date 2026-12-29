@@ -36,6 +36,8 @@ return [
         'game_event_type.created' => 'Tipo de evento criado',
         'game_event_type.updated' => 'Tipo de evento editado',
         'game_event_type.deleted' => 'Tipo de evento excluído',
+        'organization.created' => 'Organização criada',
+        'organization.updated' => 'Organização editada',
         'audit_logs.exported' => 'Auditoria exportada',
     ],
 ];

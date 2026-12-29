@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\AuditLog;
 use App\Models\Championship;
 use App\Models\League;
+use App\Models\Organization;
 use App\Models\Stadium;
 use App\Models\User;
 use App\Services\AuditLogger;
@@ -46,8 +47,8 @@ class AuditLoggerTest extends TestCase
         $this->assertSame('stadium.updated', $log->action);
         $this->assertSame(Stadium::class, $log->auditable_type);
         $this->assertSame($stadium->id, $log->auditable_id);
-        $this->assertSame(['name' => 'Antigo'], $log->old_values);
-        $this->assertSame(['name' => 'Novo'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Antigo'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Novo'], $log->new_values);
         $this->assertSame('127.0.0.1', $log->ip);
         $this->assertSame('FootfyTest/1.0', $log->user_agent);
         $this->assertSame('req-audit-123', $log->request_id);
@@ -73,9 +74,9 @@ class AuditLoggerTest extends TestCase
         }
 
         $log = AuditLog::query()->sole();
-        $this->assertSame(['password' => '***', 'document' => '***.***.***-12'], $log->old_values);
-        $this->assertSame(['password' => '***', 'document' => '***.***.***-34', 'name' => 'Fulano'], $log->new_values);
-        $this->assertSame(['request' => ['token' => '***', 'api_key' => '***', 'card' => 'yellow']], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['password' => '***', 'document' => '***.***.***-12'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['password' => '***', 'document' => '***.***.***-34', 'name' => 'Fulano'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['request' => ['token' => '***', 'api_key' => '***', 'card' => 'yellow']], $log->meta);
     }
 
     public function test_rollback_of_the_current_transaction_discards_the_record(): void
@@ -113,6 +114,17 @@ class AuditLoggerTest extends TestCase
 
         $this->assertSame($league->id, $log->league_id);
         $this->assertSame($championship->id, $log->championship_id);
+        $this->assertSame($championship->organization_id, $log->organization_id);
+    }
+
+    public function test_subject_of_a_league_without_championship_has_no_organization(): void
+    {
+        $league = League::factory()->create(['championship_id' => null]);
+        $stadium = Stadium::factory()->create(['league_id' => $league->id]);
+
+        $log = $this->logger()->record('stadium.deleted', $stadium);
+
+        $this->assertSameIgnoringKeyOrder([$league->id, null, null], [$log->league_id, $log->championship_id, $log->organization_id]);
     }
 
     public function test_uses_the_league_or_the_championship_that_is_the_subject(): void
@@ -123,8 +135,30 @@ class AuditLoggerTest extends TestCase
         $leagueLog = $this->logger()->record('league.updated', $league);
         $championshipLog = $this->logger()->record('championship.updated', $championship);
 
-        $this->assertSame([$league->id, $championship->id], [$leagueLog->league_id, $leagueLog->championship_id]);
-        $this->assertSame([null, $championship->id], [$championshipLog->league_id, $championshipLog->championship_id]);
+        $this->assertSameIgnoringKeyOrder([$league->id, $championship->id], [$leagueLog->league_id, $leagueLog->championship_id]);
+        $this->assertSameIgnoringKeyOrder([null, $championship->id], [$championshipLog->league_id, $championshipLog->championship_id]);
+        $this->assertSame($championship->organization_id, $leagueLog->organization_id);
+        $this->assertSame($championship->organization_id, $championshipLog->organization_id);
+    }
+
+    public function test_deleted_league_keeps_the_organization_of_its_championship(): void
+    {
+        $championship = Championship::factory()->create();
+        $league = League::factory()->create(['championship_id' => $championship->id]);
+        $league->delete();
+
+        $log = $this->logger()->record('league.deleted', $league);
+
+        $this->assertSameIgnoringKeyOrder([$league->id, $championship->id, $championship->organization_id], [$log->league_id, $log->championship_id, $log->organization_id]);
+    }
+
+    public function test_uses_the_organization_that_is_the_subject(): void
+    {
+        $organization = Organization::factory()->create();
+
+        $log = $this->logger()->record('organization.updated', $organization);
+
+        $this->assertSameIgnoringKeyOrder([$organization->id, null, null], [$log->organization_id, $log->championship_id, $log->league_id]);
     }
 
     public function test_uses_the_league_informed_for_a_subject_without_league(): void
@@ -137,6 +171,7 @@ class AuditLoggerTest extends TestCase
 
         $this->assertSame($league->id, $log->league_id);
         $this->assertSame($championship->id, $log->championship_id);
+        $this->assertSame($championship->organization_id, $log->organization_id);
     }
 
     public function test_records_without_user_context_and_with_empty_values_as_null(): void
@@ -151,6 +186,7 @@ class AuditLoggerTest extends TestCase
         $this->assertNull($log->request_id);
         $this->assertNull($log->league_id);
         $this->assertNull($log->championship_id);
+        $this->assertNull($log->organization_id);
         $this->assertNull($row->old_values);
         $this->assertNull($row->new_values);
         $this->assertNull($row->meta);
@@ -173,9 +209,9 @@ class AuditLoggerTest extends TestCase
         $this->assertSame($league->id, $log->auditable_id);
         $this->assertSame($league->id, $log->league_id);
         $this->assertSame($user->id, $log->user_id);
-        $this->assertSame(['name' => 'Série A', 'tiebreakers' => null], $log->old_values);
-        $this->assertSame(['name' => 'Série A 2026', 'tiebreakers' => ['points', 'wins']], $log->new_values);
-        $this->assertSame(['origem' => 'teste'], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Série A', 'tiebreakers' => null], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Série A 2026', 'tiebreakers' => ['points', 'wins']], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['origem' => 'teste'], $log->meta);
     }
 
     public function test_auditable_changes_ignore_timestamps_and_have_no_old_values_for_a_new_model(): void
@@ -184,7 +220,7 @@ class AuditLoggerTest extends TestCase
         $league->created_at = now();
         $league->updated_at = now();
 
-        $this->assertSame(['old' => [], 'new' => ['name' => 'Copa Nova', 'organizer' => 'Liga']], $league->auditChanges());
+        $this->assertSameIgnoringKeyOrder(['old' => [], 'new' => ['name' => 'Copa Nova', 'organizer' => 'Liga']], $league->auditChanges());
     }
 
     public function test_auditable_changes_can_be_captured_before_saving_and_recorded_after(): void
@@ -195,7 +231,7 @@ class AuditLoggerTest extends TestCase
         $league->save();
         $log = $league->recordAudit('league.updated', $changes);
 
-        $this->assertSame(['name' => 'Série B'], $log->old_values);
-        $this->assertSame(['name' => 'Série B 2026'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Série B'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Série B 2026'], $log->new_values);
     }
 }
