@@ -46,22 +46,23 @@ class AuditLogIndexTest extends TestCase
     public function test_master_lists_paginated_with_default_per_page_newest_first(): void
     {
         $this->actingAsRole('master');
+        $ids = [];
         foreach (range(1, 25) as $day) {
-            AuditLog::factory()->create(['created_at' => sprintf('2026-10-%02d 10:00:00', $day)]);
+            $ids[] = AuditLog::factory()->create(['created_at' => sprintf('2026-10-%02d 10:00:00', $day)])->id;
         }
 
         $first = $this->getJson('/api/audit-logs');
         $first->assertOk()
             ->assertJsonCount(20, 'data')
             ->assertJsonPath('meta', ['current_page' => 1, 'per_page' => 20, 'total' => 25, 'last_page' => 2])
-            ->assertJsonPath('data.0.id', 25)
-            ->assertJsonPath('data.19.id', 6);
+            ->assertJsonPath('data.0.id', $ids[24])
+            ->assertJsonPath('data.19.id', $ids[5]);
 
         $this->getJson('/api/audit-logs?page=2')
             ->assertOk()
             ->assertJsonCount(5, 'data')
             ->assertJsonPath('meta.current_page', 2)
-            ->assertJsonPath('data.4.id', 1);
+            ->assertJsonPath('data.4.id', $ids[0]);
 
         $this->getJson('/api/audit-logs?per_page=100')
             ->assertOk()
