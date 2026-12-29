@@ -465,7 +465,7 @@ class GameControllerTest extends TestCase
             $log = DB::getQueryLog();
             DB::disableQueryLog();
 
-            return count(array_filter($log, fn ($q) => str_contains($q['query'], 'from "players"')));
+            return count(array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from players')));
         };
 
         $small = Game::factory()->create();
@@ -562,7 +562,7 @@ class GameControllerTest extends TestCase
             $log = DB::getQueryLog();
             DB::disableQueryLog();
 
-            return count(array_filter($log, fn ($q) => str_contains($q['query'], 'from "technical_committee_members"') || str_contains($q['query'], 'from "championships"')));
+            return count(array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from technical_committee_members') || str_contains(str_replace(['"', '`'], '', $q['query']), 'from championships')));
         };
 
         $small = Game::factory()->create(['league_id' => League::factory()->create(['championship_id' => Championship::factory()->create()->id])->id]);
@@ -1170,9 +1170,9 @@ class GameControllerTest extends TestCase
         $log = DB::getQueryLog();
         DB::disableQueryLog();
 
-        $this->assertCount(2, array_filter($log, fn ($q) => str_contains($q['query'], 'from "games"')));
-        $this->assertCount(2, array_filter($log, fn ($q) => str_contains($q['query'], 'from "teams"')));
-        $this->assertCount(1, array_filter($log, fn ($q) => str_contains($q['query'], 'from "stadiums"')));
+        $this->assertCount(2, array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from games')));
+        $this->assertCount(2, array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from teams')));
+        $this->assertCount(1, array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from stadiums')));
     }
 
     public function test_paginated_index_beyond_last_page_does_not_load_relations(): void
@@ -1189,8 +1189,8 @@ class GameControllerTest extends TestCase
         $log = DB::getQueryLog();
         DB::disableQueryLog();
 
-        $this->assertCount(2, array_filter($log, fn ($q) => str_contains($q['query'], 'from "games"')));
-        $this->assertCount(0, array_filter($log, fn ($q) => str_contains($q['query'], 'from "teams"')));
+        $this->assertCount(2, array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from games')));
+        $this->assertCount(0, array_filter($log, fn ($q) => str_contains(str_replace(['"', '`'], '', $q['query']), 'from teams')));
     }
 
     public static function invalidLeagueIdQueryProvider(): array

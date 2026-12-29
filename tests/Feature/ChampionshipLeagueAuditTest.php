@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Championship;
 use App\Models\Game;
 use App\Models\League;
+use App\Models\Organization;
 use App\Models\Team;
 use App\Models\User;
 use Database\Seeders\PermissionSeeder;
@@ -82,6 +83,8 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame($league->id, $log->auditable_id);
         $this->assertSame($league->id, $log->league_id);
         $this->assertSame($league->championship_id, $log->championship_id);
+        $this->assertNotNull($log->organization_id);
+        $this->assertSame(Championship::find($league->championship_id)->organization_id, $log->organization_id);
     }
 
     public function test_creating_a_championship_records_one_log_with_the_image_path(): void
@@ -89,7 +92,9 @@ class ChampionshipLeagueAuditTest extends TestCase
         Storage::fake('public');
         $user = $this->authenticateAs('master');
 
-        $this->post('/api/championships', ['name' => 'Copa Audit', 'image' => UploadedFile::fake()->image('logo.jpg')], ['Accept' => 'application/json'])
+        $organization = Organization::factory()->create();
+
+        $this->post('/api/championships', ['organization_id' => $organization->id, 'name' => 'Copa Audit', 'image' => UploadedFile::fake()->image('logo.jpg')], ['Accept' => 'application/json'])
             ->assertCreated();
 
         $championship = Championship::query()->sole();
@@ -99,9 +104,11 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame(Championship::class, $log->auditable_type);
         $this->assertSame($championship->id, $log->auditable_id);
         $this->assertSame($championship->id, $log->championship_id);
+        $this->assertSame($organization->id, $log->organization_id);
         $this->assertNull($log->league_id);
         $this->assertNull($log->old_values);
         $this->assertSame('Copa Audit', $log->new_values['name']);
+        $this->assertSame($organization->id, $log->new_values['organization_id']);
         $this->assertSame($championship->image, $log->new_values['image']);
         $this->assertStringStartsWith('championships/', $log->new_values['image']);
     }
@@ -111,6 +118,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->authenticateAs('master');
 
         $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa Audit',
             'leagues' => [['name' => 'Série A'], ['name' => 'Série B']],
         ])->assertCreated();
@@ -132,7 +140,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->authenticateAs('master');
         $this->failOnAudit('league.created');
 
-        $this->postJson('/api/championships', ['name' => 'Copa Audit', 'leagues' => [['name' => 'Série A']]])
+        $this->postJson('/api/championships', ['organization_id' => Organization::factory()->create()->id, 'name' => 'Copa Audit', 'leagues' => [['name' => 'Série A']]])
             ->assertStatus(500);
 
         $this->assertDatabaseCount('championships', 0);
@@ -156,8 +164,8 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame('championship.updated', $log->action);
         $this->assertSame($user->id, $log->user_id);
         $this->assertSame($championship->id, $log->championship_id);
-        $this->assertSame(['name' => 'Antigo', 'image' => $oldPath], $log->old_values);
-        $this->assertSame(['name' => 'Novo', 'image' => $championship->fresh()->image], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Antigo', 'image' => $oldPath], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Novo', 'image' => $championship->fresh()->image], $log->new_values);
     }
 
     public function test_updating_only_a_nested_league_records_only_the_league_update(): void
@@ -174,8 +182,8 @@ class ChampionshipLeagueAuditTest extends TestCase
         $log = AuditLog::query()->sole();
         $this->assertSame('league.updated', $log->action);
         $this->assertLeagueContext($log, $league);
-        $this->assertSame(['name' => 'Série A'], $log->old_values);
-        $this->assertSame(['name' => 'Série A 2026'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Série A'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['name' => 'Série A 2026'], $log->new_values);
     }
 
     public function test_deleting_a_championship_records_one_log_with_the_cascaded_leagues(): void
@@ -191,11 +199,12 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame($user->id, $log->user_id);
         $this->assertSame($championship->id, $log->auditable_id);
         $this->assertSame($championship->id, $log->championship_id);
+        $this->assertSame($championship->organization_id, $log->organization_id);
         $this->assertNull($log->league_id);
         $this->assertSame('Copa', $log->old_values['name']);
         $this->assertSame('championships/logo.jpg', $log->old_values['image']);
         $this->assertNull($log->new_values);
-        $this->assertSame(
+        $this->assertSameIgnoringKeyOrder(
             $leagues->map(fn (League $league) => ['id' => $league->id, 'name' => $league->name])->all(),
             $log->meta['deleted_leagues'],
         );
@@ -246,13 +255,13 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame('draw', $log->new_values['fixture_mode']);
         $this->assertSame(2, $log->new_values['groups_count']);
         $this->assertNull($log->old_values['tiebreakers']);
-        $this->assertSame(['points', 'goal_difference'], $log->new_values['tiebreakers']);
-        $this->assertSame(['penalties'], $log->new_values['knockout_tiebreakers']);
+        $this->assertSameIgnoringKeyOrder(['points', 'goal_difference'], $log->new_values['tiebreakers']);
+        $this->assertSameIgnoringKeyOrder(['penalties'], $log->new_values['knockout_tiebreakers']);
         $this->assertSame(35, $log->old_values['max_players_per_team']);
         $this->assertSame(25, $log->new_values['max_players_per_team']);
         $this->assertArrayNotHasKey('name', $log->new_values);
         $this->assertArrayNotHasKey('updated_at', $log->new_values);
-        $this->assertSame(['groups_cleared' => true], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['groups_cleared' => true], $log->meta);
     }
 
     public function test_updating_a_league_without_changes_records_nothing(): void
@@ -293,7 +302,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertLeagueContext($log, $league);
         $this->assertSame('Série A', $log->old_values['name']);
         $this->assertNull($log->new_values);
-        $this->assertSame(['teams_count' => 2, 'games_count' => 1, 'stadiums_count' => 0], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['teams_count' => 2, 'games_count' => 1, 'stadiums_count' => 0], $log->meta);
     }
 
     public function test_attaching_a_team_records_one_log_per_newly_linked_league(): void
@@ -310,7 +319,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame('league.teams_attached', $log->action);
         $this->assertSame($user->id, $log->user_id);
         $this->assertLeagueContext($log, $new);
-        $this->assertSame(['team_ids' => [$team->id]], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_ids' => [$team->id]], $log->meta);
     }
 
     public function test_creating_a_team_with_leagues_records_the_attachment(): void
@@ -325,7 +334,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $log = AuditLog::query()->sole();
         $this->assertSame('league.teams_attached', $log->action);
         $this->assertLeagueContext($log, $league);
-        $this->assertSame(['team_ids' => [$team->id]], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_ids' => [$team->id]], $log->meta);
     }
 
     public function test_detaching_a_team_records_one_log_and_nothing_when_it_was_not_linked(): void
@@ -345,7 +354,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame('league.teams_detached', $log->action);
         $this->assertSame($user->id, $log->user_id);
         $this->assertLeagueContext($log, $league);
-        $this->assertSame(['team_ids' => [$team->id]], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['team_ids' => [$team->id]], $log->meta);
     }
 
     public function test_assigning_groups_records_one_log_with_the_old_and_new_groups(): void
@@ -367,11 +376,11 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame('league.groups_updated', $log->action);
         $this->assertSame($user->id, $log->user_id);
         $this->assertLeagueContext($log, $league);
-        $this->assertSame(['groups' => [
+        $this->assertSameIgnoringKeyOrder(['groups' => [
             ['group_number' => null, 'team_ids' => [$teamIds[1], $teamIds[2], $teamIds[3]]],
             ['group_number' => 1, 'team_ids' => [$teamIds[0]]],
         ]], $log->old_values);
-        $this->assertSame(['groups' => [
+        $this->assertSameIgnoringKeyOrder(['groups' => [
             ['group_number' => 1, 'team_ids' => [$teamIds[1], $teamIds[3]]],
             ['group_number' => 2, 'team_ids' => [$teamIds[0], $teamIds[2]]],
         ]], $log->new_values);
@@ -401,7 +410,7 @@ class ChampionshipLeagueAuditTest extends TestCase
         $this->assertSame('league.groups_shuffled', $log->action);
         $this->assertSame($user->id, $log->user_id);
         $this->assertLeagueContext($log, $league);
-        $this->assertSame([['group_number' => null, 'team_ids' => $league->teams()->orderBy('teams.id')->pluck('teams.id')->all()]], $log->old_values['groups']);
+        $this->assertSameIgnoringKeyOrder([['group_number' => null, 'team_ids' => $league->teams()->orderBy('teams.id')->pluck('teams.id')->all()]], $log->old_values['groups']);
 
         $current = $league->teams()->get()
             ->groupBy(fn (Team $team) => $team->pivot->group_number)
@@ -409,6 +418,6 @@ class ChampionshipLeagueAuditTest extends TestCase
             ->sortKeys()
             ->values()
             ->all();
-        $this->assertSame($current, $log->new_values['groups']);
+        $this->assertSameIgnoringKeyOrder($current, $log->new_values['groups']);
     }
 }

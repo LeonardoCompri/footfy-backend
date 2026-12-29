@@ -86,6 +86,8 @@ class GameAuditTest extends TestCase
         $this->assertSame($subject->id, $log->auditable_id);
         $this->assertSame($league->id, $log->league_id);
         $this->assertSame($league->championship_id, $log->championship_id);
+        $this->assertNotNull($log->organization_id);
+        $this->assertSame(Championship::find($league->championship_id)->organization_id, $log->organization_id);
     }
 
     private function postGoal(?Player $player = null, ?Game $game = null)
@@ -107,8 +109,8 @@ class GameAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertGameContext($log, 'game.updated', $this->game);
-        $this->assertSame(['status' => 'in_progress'], $log->old_values);
-        $this->assertSame(['status' => 'finished'], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['status' => 'in_progress'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['status' => 'finished'], $log->new_values);
         $this->assertNull($log->meta);
     }
 
@@ -124,8 +126,8 @@ class GameAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertGameContext($log, 'game.updated', $this->game, $other);
-        $this->assertSame(['away_team_id' => $this->away->id, 'league_id' => $this->league->id], $log->old_values);
-        $this->assertSame(['away_team_id' => $newAway->id, 'league_id' => $other->id], $log->new_values);
+        $this->assertSameIgnoringKeyOrder(['away_team_id' => $this->away->id, 'league_id' => $this->league->id], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['away_team_id' => $newAway->id, 'league_id' => $other->id], $log->new_values);
     }
 
     public function test_update_without_changes_records_nothing(): void
@@ -175,7 +177,7 @@ class GameAuditTest extends TestCase
         $this->assertNull($log->old_values);
         $this->assertSame('goal', $log->new_values['type']);
         $this->assertSame($this->homePlayer->id, $log->new_values['player_id']);
-        $this->assertSame([[
+        $this->assertSameIgnoringKeyOrder([[
             'game_id' => $this->game->id,
             'before' => ['home_score' => 0, 'away_score' => 0],
             'after' => ['home_score' => 1, 'away_score' => 0],
@@ -202,9 +204,9 @@ class GameAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertGameContext($log, 'game_event.updated', GameEvent::find($eventId));
-        $this->assertSame(['minute' => 10], $log->old_values);
-        $this->assertSame(['minute' => 55], $log->new_values);
-        $this->assertSame([['home_score' => 1, 'away_score' => 0]], array_column($log->meta['scores'], 'after'));
+        $this->assertSameIgnoringKeyOrder(['minute' => 10], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['minute' => 55], $log->new_values);
+        $this->assertSameIgnoringKeyOrder([['home_score' => 1, 'away_score' => 0]], array_column($log->meta['scores'], 'after'));
 
         $this->putJson("/api/game-events/{$eventId}", ['minute' => 55])->assertOk();
         $this->assertDatabaseCount('audit_logs', 1);
@@ -228,8 +230,8 @@ class GameAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertSame('game_event.updated', $log->action);
-        $this->assertSame(['game_id' => $this->game->id], $log->old_values);
-        $this->assertSame([
+        $this->assertSameIgnoringKeyOrder(['game_id' => $this->game->id], $log->old_values);
+        $this->assertSameIgnoringKeyOrder([
             ['game_id' => $this->game->id, 'before' => ['home_score' => 1, 'away_score' => 0], 'after' => ['home_score' => 0, 'away_score' => 0]],
             ['game_id' => $other->id, 'before' => ['home_score' => 0, 'away_score' => 0], 'after' => ['home_score' => 1, 'away_score' => 0]],
         ], $log->meta['scores']);
@@ -247,7 +249,7 @@ class GameAuditTest extends TestCase
         $this->assertSame($eventId, $log->auditable_id);
         $this->assertSame($this->league->id, $log->league_id);
         $this->assertSame('goal', $log->old_values['type']);
-        $this->assertSame([[
+        $this->assertSameIgnoringKeyOrder([[
             'game_id' => $this->game->id,
             'before' => ['home_score' => 1, 'away_score' => 0],
             'after' => ['home_score' => 0, 'away_score' => 0],
@@ -277,11 +279,11 @@ class GameAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertGameContext($log, 'game.penalty_kicks_updated', $final);
-        $this->assertSame(['kicks' => [], 'home_penalties' => null, 'away_penalties' => null], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['kicks' => [], 'home_penalties' => null, 'away_penalties' => null], $log->old_values);
         $this->assertSame(5, $log->new_values['home_penalties']);
         $this->assertSame(4, $log->new_values['away_penalties']);
         $this->assertCount(10, $log->new_values['kicks']);
-        $this->assertSame(
+        $this->assertSameIgnoringKeyOrder(
             ['team_id' => $final->away_team_id, 'player_id' => $awayKicker, 'order' => 10, 'scored' => false],
             $log->new_values['kicks'][9],
         );
@@ -293,7 +295,7 @@ class GameAuditTest extends TestCase
         $cleared = AuditLog::query()->latest('id')->first();
         $this->assertSame('game.penalty_kicks_updated', $cleared->action);
         $this->assertCount(10, $cleared->old_values['kicks']);
-        $this->assertSame(['kicks' => [], 'home_penalties' => null, 'away_penalties' => null], $cleared->new_values);
+        $this->assertSameIgnoringKeyOrder(['kicks' => [], 'home_penalties' => null, 'away_penalties' => null], $cleared->new_values);
         $this->assertDatabaseCount('audit_logs', 2);
     }
 
@@ -308,8 +310,8 @@ class GameAuditTest extends TestCase
 
         $log = AuditLog::query()->sole();
         $this->assertSame('game.updated', $log->action);
-        $this->assertSame(['status' => 'finished'], $log->old_values);
-        $this->assertSame(['penalties_cleared_game_id' => $final->id], $log->meta);
+        $this->assertSameIgnoringKeyOrder(['status' => 'finished'], $log->old_values);
+        $this->assertSameIgnoringKeyOrder(['penalties_cleared_game_id' => $final->id], $log->meta);
     }
 
     private function kicks(Game $final): array

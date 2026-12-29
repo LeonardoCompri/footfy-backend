@@ -7,6 +7,7 @@ use App\Http\Controllers\GameController;
 use App\Http\Controllers\GameEventController;
 use App\Http\Controllers\GameEventTypeController;
 use App\Http\Controllers\LeagueController;
+use App\Http\Controllers\OrganizationController;
 use App\Http\Controllers\PlayerController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\StadiumController;
@@ -131,5 +132,11 @@ Route::middleware(['auth:sanctum'])->where(['id' => '[0-9]+', 'lid' => '[0-9]+']
         Route::post('/', [GameEventTypeController::class, 'store'])->name('store')->middleware('role:master');
         Route::put('/{id}', [GameEventTypeController::class, 'update'])->name('update')->middleware('role:master');
         Route::delete('/{id}', [GameEventTypeController::class, 'destroy'])->name('destroy')->middleware('role:master');
+    });
+
+    Route::middleware(['role:master'])->prefix('/organizations')->name('organizations.')->group(function () {
+        Route::get('/', [OrganizationController::class, 'index'])->name('index');
+        Route::post('/', [OrganizationController::class, 'store'])->name('store');
+        Route::put('/{id}', [OrganizationController::class, 'update'])->name('update');
     });
 });
