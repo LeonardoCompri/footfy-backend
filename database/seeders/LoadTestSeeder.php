@@ -6,6 +6,7 @@ use App\Models\Championship;
 use App\Models\Game;
 use App\Models\GameEvent;
 use App\Models\League;
+use App\Models\Organization;
 use App\Models\Player;
 use App\Models\Stadium;
 use App\Models\Team;
@@ -58,7 +59,8 @@ class LoadTestSeeder extends Seeder
 
     private function createLeague(Carbon $kickoff, int $totalRounds): League
     {
-        $championship = Championship::create(['name' => 'Campeonato de Carga']);
+        $organization = Organization::create(['name' => 'Organização de Carga']);
+        $championship = Championship::create(['organization_id' => $organization->id, 'name' => 'Campeonato de Carga']);
 
         return League::create([
             'name' => 'Liga de Carga '.$kickoff->format('Y'),

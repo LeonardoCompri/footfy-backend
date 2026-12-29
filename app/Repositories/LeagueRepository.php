@@ -29,9 +29,17 @@ class LeagueRepository
         return League::with($with)->withCount($counts)->find($id);
     }
 
-    public function championshipIdOf(int $leagueId): ?int
+    public function championshipContextOf(int $leagueId): array
     {
-        return League::query()->whereKey($leagueId)->value('championship_id');
+        $row = League::query()
+            ->leftJoin('championships', 'championships.id', '=', 'leagues.championship_id')
+            ->where('leagues.id', $leagueId)
+            ->first(['leagues.championship_id', 'championships.organization_id']);
+
+        return [
+            'organization_id' => $row?->organization_id,
+            'championship_id' => $row?->championship_id,
+        ];
     }
 
     public function soleLeagueOfTeam(int|string|null $teamId): ?League

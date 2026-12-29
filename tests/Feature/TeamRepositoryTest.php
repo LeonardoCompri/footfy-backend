@@ -61,9 +61,9 @@ class TeamRepositoryTest extends TestCase
 
         DB::enableQueryLog();
         $this->repository->index([$league->id]);
-        $sql = strtolower(DB::getQueryLog()[0]['query']);
+        $sql = strtolower(str_replace(['"', '`'], '', DB::getQueryLog()[0]['query']));
 
-        $this->assertStringContainsString('"teams"."id" in (select "team_id" from "league_team"', $sql);
+        $this->assertStringContainsString('teams.id in (select team_id from league_team', $sql);
         $this->assertStringNotContainsString('exists', $sql);
     }
 }

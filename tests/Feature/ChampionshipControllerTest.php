@@ -6,12 +6,14 @@ use App\Models\Championship;
 use App\Models\Game;
 use App\Models\GameEvent;
 use App\Models\League;
+use App\Models\Organization;
 use App\Models\Player;
 use App\Models\Stadium;
 use App\Models\Team;
 use App\Models\TechnicalCommitteeMember;
 use App\Models\User;
 use App\Repositories\LeagueRepository;
+use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -60,11 +62,13 @@ class ChampionshipControllerTest extends TestCase
     public function test_master_index_returns_all_championships(): void
     {
         $this->authenticate();
-        Championship::factory()->count(2)->create();
+        $championships = Championship::factory()->count(2)->create();
 
         $response = $this->getJson('/api/championships');
 
-        $response->assertOk()->assertJsonCount(2, 'data');
+        $response->assertOk()
+            ->assertJsonCount(2, 'data')
+            ->assertJsonPath('data.0.organization', ['id' => $championships[0]->organization->id, 'name' => $championships[0]->organization->name]);
     }
 
     public function test_admin_can_list_championships(): void
@@ -84,7 +88,9 @@ class ChampionshipControllerTest extends TestCase
 
         $response = $this->getJson("/api/championships/{$championship->id}");
 
-        $response->assertOk()->assertJsonPath('data.id', $championship->id);
+        $response->assertOk()
+            ->assertJsonPath('data.id', $championship->id)
+            ->assertJsonPath('data.organization.id', $championship->organization_id);
     }
 
     public function test_show_returns_error_when_not_found(): void
@@ -100,10 +106,66 @@ class ChampionshipControllerTest extends TestCase
     {
         $this->authenticate();
 
+        $organization = Organization::factory()->create(['name' => 'CBF']);
+
+        $response = $this->postJson('/api/championships', ['organization_id' => $organization->id, 'name' => 'Campeonato Brasileiro']);
+
+        $response->assertCreated()
+            ->assertJsonPath('data.name', 'Campeonato Brasileiro')
+            ->assertJsonPath('data.organization_id', $organization->id)
+            ->assertJsonPath('data.organization', ['id' => $organization->id, 'name' => 'CBF']);
+        $this->assertDatabaseHas('championships', ['name' => 'Campeonato Brasileiro', 'organization_id' => $organization->id]);
+    }
+
+    public function test_store_requires_an_organization(): void
+    {
+        $this->authenticate();
+
         $response = $this->postJson('/api/championships', ['name' => 'Campeonato Brasileiro']);
 
-        $response->assertCreated()->assertJsonPath('data.name', 'Campeonato Brasileiro');
-        $this->assertDatabaseHas('championships', ['name' => 'Campeonato Brasileiro']);
+        $response->assertStatus(422)->assertJsonValidationErrors(['organization_id']);
+        $this->assertDatabaseCount('championships', 0);
+    }
+
+    public function test_store_rejects_an_unknown_organization(): void
+    {
+        $this->authenticate();
+
+        $response = $this->postJson('/api/championships', ['organization_id' => 999, 'name' => 'Campeonato Brasileiro']);
+
+        $response->assertStatus(422)->assertJsonValidationErrors(['organization_id']);
+        $this->assertDatabaseCount('championships', 0);
+    }
+
+    public function test_update_does_not_change_the_organization(): void
+    {
+        $this->authenticate();
+        $championship = Championship::factory()->create();
+        $other = Organization::factory()->create();
+
+        $response = $this->putJson("/api/championships/{$championship->id}", ['name' => 'Novo Nome', 'organization_id' => $other->id]);
+
+        $response->assertOk()->assertJsonPath('data.organization_id', $championship->organization_id);
+        $this->assertDatabaseHas('championships', ['id' => $championship->id, 'name' => 'Novo Nome', 'organization_id' => $championship->organization_id]);
+    }
+
+    public function test_organization_with_championships_cannot_be_deleted(): void
+    {
+        $championship = Championship::factory()->create();
+
+        $this->expectException(QueryException::class);
+
+        Organization::query()->whereKey($championship->organization_id)->delete();
+    }
+
+    public function test_public_routes_do_not_expose_the_organization(): void
+    {
+        $championship = Championship::factory()->create();
+
+        $this->getJson("/api/public/championships/{$championship->id}")
+            ->assertOk()
+            ->assertJsonMissingPath('data.organization_id')
+            ->assertJsonMissingPath('data.organization');
     }
 
     public function test_master_can_update_championship(): void
@@ -279,6 +341,7 @@ class ChampionshipControllerTest extends TestCase
         $this->authenticate();
 
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Campeonato Brasileiro',
             'image' => UploadedFile::fake()->image('logo.jpg'),
         ]);
@@ -312,7 +375,7 @@ class ChampionshipControllerTest extends TestCase
     {
         $this->authenticate();
 
-        $response = $this->postJson('/api/championships', ['name' => 'Campeonato Brasileiro']);
+        $response = $this->postJson('/api/championships', ['organization_id' => Organization::factory()->create()->id, 'name' => 'Campeonato Brasileiro']);
 
         $response->assertCreated()->assertJsonPath('data.image', null);
         $this->assertDatabaseHas('championships', ['name' => 'Campeonato Brasileiro', 'image' => null]);
@@ -381,7 +444,7 @@ class ChampionshipControllerTest extends TestCase
     {
         $this->authenticateAsAdmin();
 
-        $response = $this->postJson('/api/championships', ['name' => 'Novo']);
+        $response = $this->postJson('/api/championships', ['organization_id' => Organization::factory()->create()->id, 'name' => 'Novo']);
 
         $response->assertForbidden();
     }
@@ -491,6 +554,7 @@ class ChampionshipControllerTest extends TestCase
         $this->authenticate();
 
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Campeonato Brasileiro',
             'leagues' => [
                 ['name' => 'Série A 2026', 'format' => 'hybrid', 'season' => '2026', 'organizer' => 'CBF', 'start_date' => '2026-04-01', 'end_date' => '2026-12-01'],
@@ -514,7 +578,7 @@ class ChampionshipControllerTest extends TestCase
     {
         $this->authenticate();
 
-        $response = $this->postJson('/api/championships', ['name' => 'Copa X']);
+        $response = $this->postJson('/api/championships', ['organization_id' => Organization::factory()->create()->id, 'name' => 'Copa X']);
 
         $response->assertCreated()->assertJsonPath('data.leagues', []);
         $this->assertDatabaseCount('leagues', 0);
@@ -527,6 +591,7 @@ class ChampionshipControllerTest extends TestCase
         $existing = League::factory()->create(['championship_id' => $other->id, 'name' => 'Intocada']);
 
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa X',
             'leagues' => [['id' => $existing->id, 'name' => 'Nova', 'championship_id' => $other->id]],
         ]);
@@ -542,6 +607,7 @@ class ChampionshipControllerTest extends TestCase
         $this->authenticate();
 
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa X',
             'leagues' => [['name' => '']],
         ]);
@@ -556,6 +622,7 @@ class ChampionshipControllerTest extends TestCase
         $this->authenticate();
 
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa X',
             'leagues' => [
                 ['name' => 'Válida'],
@@ -575,6 +642,7 @@ class ChampionshipControllerTest extends TestCase
         $this->authenticate();
 
         $response = $this->postJson('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa X',
             'leagues' => [['name' => 'Série A', 'format' => 'invalido']],
         ]);
@@ -591,6 +659,7 @@ class ChampionshipControllerTest extends TestCase
         });
 
         $response = $this->post('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa X',
             'image' => UploadedFile::fake()->image('logo.jpg'),
             'leagues' => [['name' => 'Série A']],
@@ -682,7 +751,7 @@ class ChampionshipControllerTest extends TestCase
     {
         $this->authenticateAsAdmin();
 
-        $response = $this->postJson('/api/championships', ['name' => 'Novo', 'leagues' => [['name' => 'Série A']]]);
+        $response = $this->postJson('/api/championships', ['organization_id' => Organization::factory()->create()->id, 'name' => 'Novo', 'leagues' => [['name' => 'Série A']]]);
 
         $response->assertForbidden();
         $this->assertDatabaseCount('leagues', 0);
@@ -708,6 +777,7 @@ class ChampionshipControllerTest extends TestCase
         $this->authenticate();
 
         $response = $this->post('/api/championships', [
+            'organization_id' => Organization::factory()->create()->id,
             'name' => 'Copa X',
             'image' => UploadedFile::fake()->image('logo.png'),
             'leagues' => [

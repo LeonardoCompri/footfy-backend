@@ -13,7 +13,7 @@ class ChampionshipRepository
 
     public function index(?array $ids = null, array $with = []): Collection
     {
-        $query = Championship::query()->with($with);
+        $query = Championship::query()->with(['organization:id,name', ...$with]);
         if ($ids != null) {
             $query->whereIn('id', $ids);
         }
@@ -40,12 +40,17 @@ class ChampionshipRepository
 
     public function show(string $id, array $with = []): ?Championship
     {
-        return Championship::with($with)->find($id);
+        return Championship::with(['organization:id,name', ...$with])->find($id);
     }
 
     public function loadLeagues(Championship $championship): Championship
     {
-        return $championship->load('leagues');
+        return $championship->load(['leagues', 'organization:id,name']);
+    }
+
+    public function organizationIdOf(int $championshipId): ?int
+    {
+        return Championship::query()->whereKey($championshipId)->value('organization_id');
     }
 
     public function update(Championship $championship): bool

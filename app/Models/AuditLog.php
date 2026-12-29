@@ -24,6 +24,7 @@ class AuditLog extends Model
         'technical_committee_member' => TechnicalCommitteeMember::class,
         'stadium' => Stadium::class,
         'user' => User::class,
+        'organization' => Organization::class,
     ];
 
     protected $fillable = [
@@ -31,6 +32,7 @@ class AuditLog extends Model
         'action',
         'auditable_type',
         'auditable_id',
+        'organization_id',
         'championship_id',
         'league_id',
         'old_values',
